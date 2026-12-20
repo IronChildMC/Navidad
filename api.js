@@ -2,7 +2,7 @@
 //  CONFIGURACIÓN  (sigue el README.md paso a paso)
 // ============================================================
 // URL de tu Worker de Cloudflare, sin barra final. Ej: https://navidad-api.tuusuario.workers.dev
-export const API_URL = "https://PEGA_AQUI.workers.dev";
+export const API_URL = "https://navidad-api.jacogalcraft.workers.dev/";
 
 // Momento en que se habilita la descarga del ZIP para todos.
 // 24 de diciembre a las 24:00 = 25 de diciembre 00:00 (hora de España).
