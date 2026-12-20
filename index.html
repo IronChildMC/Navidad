@@ -14,7 +14,7 @@
   <h1>🎄 El Juego de Navidad 🎅</h1>
   <p class="sub">¡Gana puntos, sube tu foto y sube en la clasificación!</p>
 
-  <div class="banner" id="cfgwarn" hidden>⚠️ Falta configurar Firebase. Abre <code>firebase.js</code> y sigue el README.</div>
+  <div class="banner" id="cfgwarn" hidden>⚠️ Falta configurar el servidor. Abre <code>api.js</code> y sigue el README.</div>
 
   <!-- LOGIN -->
   <section class="card" id="screen-login" hidden>
@@ -49,7 +49,8 @@
     <div id="tab-claim" hidden>
       <div class="card">
         <h2>📸 ¡Yo gané un punto!</h2>
-        <p class="muted">Sube una foto donde se vea a <b>al menos 2 personas</b>. Después el organizador la aprobará.</p>
+        <p class="muted">Sube una foto donde se vea a <b>al menos 2 personas</b> y la <b>ficha +1</b>. Si la detecto, ¡punto al instante! Si no, la revisa el organizador.</p>
+        <p style="text-align:center"><img src="ficha.png" alt="Ficha +1" style="width:90px;border-radius:12px"></p>
         <input type="text" id="note" maxlength="120" placeholder="¿Qué pasó? (opcional)">
         <label class="drop">
           📷 Hacer / elegir foto
@@ -57,7 +58,7 @@
         </label>
         <img class="preview" id="preview" hidden alt="">
         <div class="check wait" id="check" hidden></div>
-        <button class="block green" id="send" disabled>🎁 Enviar para aprobación</button>
+        <button class="block green" id="send" disabled>🎁 Enviar</button>
       </div>
     </div>
 
@@ -75,8 +76,8 @@
 </div>
 
 <script type="module">
-import { db, configured, UNLOCK_AT,
-  collection, doc, getDoc, setDoc, writeBatch, onSnapshot, serverTimestamp } from "./firebase.js";
+import { api, configured } from "./api.js";
+import { detectFichaInCanvas } from "./ficha.js";
 import { esc, slugify, getImage, compressImage, loadScript, downloadZip, isUnlocked, countdownText, startSnow, toast } from "./shared.js";
 
 const $ = (s) => document.querySelector(s);
@@ -87,7 +88,7 @@ const FACE_MODELS = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/mo
 $("#lights").innerHTML = "<i></i>".repeat(Math.ceil(innerWidth / 38));
 startSnow();
 
-if (!configured) { $("#cfgwarn").hidden = false; throw new Error("Firebase sin configurar"); }
+if (!configured) { $("#cfgwarn").hidden = false; throw new Error("Sin configurar"); }
 
 let me = null;            // {name, slug}
 let players = [], claims = [];
@@ -109,10 +110,7 @@ $("#login-form").addEventListener("submit", async (e) => {
   const slug = slugify(name);
   if (!slug) return toast("Escribe un nombre válido");
   try {
-    const ref = doc(db, "players", slug);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) await setDoc(ref, { name, createdAt: serverTimestamp() });
-    me = { name: snap.exists() ? snap.data().name : name, slug };
+    me = await api.join(name);
     localStorage.setItem("navidad-player", JSON.stringify(me));
     showScreen();
   } catch (err) { console.error(err); toast("Error de conexión 😢"); }
@@ -121,14 +119,20 @@ $("#login-form").addEventListener("submit", async (e) => {
 $("#logout").addEventListener("click", () => { localStorage.removeItem("navidad-player"); location.reload(); });
 
 // ---------- datos en tiempo real ----------
-let listening = false;
+let listening = false, lastJson = "";
+async function refresh() {
+  try {
+    const txt = JSON.stringify(await api.state());
+    if (txt === lastJson) return; lastJson = txt;
+    const s = JSON.parse(txt); players = s.players; claims = s.claims; render();
+  } catch (e) { console.warn("sin conexión", e); }
+}
 function listen() {
   if (listening) return; listening = true;
-  onSnapshot(collection(db, "players"), (s) => { players = s.docs.map((d) => ({ id: d.id, ...d.data() })); render(); });
-  onSnapshot(collection(db, "claims"), (s) => { claims = s.docs.map((d) => ({ id: d.id, ...d.data() })); render(); });
+  refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 5000);
 }
 
-const ts = (c) => c.createdAt?.toMillis?.() ?? Date.now();
+const ts = (c) => c.createdAt || 0;
 
 function render() { renderRank(); renderMine(); renderCatalog(); }
 
@@ -208,7 +212,7 @@ $("#dl-btn").addEventListener("click", (e) => {
 });
 
 // ---------- reclamar punto + detección de 2 personas ----------
-let photo = null, faceReady = null;
+let photo = null, fichaOk = false, faceReady = null;
 const check = (cls, txt) => { const c = $("#check"); c.hidden = false; c.className = "check " + cls; c.innerHTML = txt; };
 
 function ensureFaceApi() {
@@ -220,19 +224,27 @@ function ensureFaceApi() {
 
 $("#file").addEventListener("change", async (e) => {
   const file = e.target.files[0]; if (!file) return;
-  photo = null; $("#send").disabled = true;
+  photo = null; fichaOk = false; $("#send").disabled = true; $("#send").textContent = "🎁 Enviar";
   check("wait", "🔎 Analizando la foto… (la primera vez tarda unos segundos)");
   try {
     const { canvas, dataUrl } = await compressImage(file);
     $("#preview").src = dataUrl; $("#preview").hidden = false;
     await ensureFaceApi();
     const faces = await faceapi.detectAllFaces(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 512, scoreThreshold: 0.4 }));
-    if (faces.length >= 2) {
-      photo = dataUrl; $("#send").disabled = false;
-      check("ok", `✅ ¡Perfecto! He detectado ${faces.length} personas.`);
-    } else {
+    if (faces.length < 2) {
       check("bad", `🙈 Solo he detectado ${faces.length} persona${faces.length === 1 ? "" : "s"}. Tienen que salir <b>2 o más</b> con la cara visible. Prueba otra foto.`);
+      return;
     }
+    photo = dataUrl; $("#send").disabled = false;
+    check("wait", `✅ ${faces.length} personas detectadas. 🔎 Buscando la ficha +1… (la primera vez descarga ~13 MB)`);
+    try {
+      const r = await detectFichaInCanvas(canvas);
+      fichaOk = r.found;
+    } catch (err) { console.error(err); fichaOk = false; }
+    $("#send").textContent = fichaOk ? "🎁 ¡Enviar y llevarme el punto!" : "🎁 Enviar para revisión";
+    check(fichaOk ? "ok" : "wait", fichaOk
+      ? `✅ ${faces.length} personas y la ficha detectadas: ¡punto automático!`
+      : `⚠️ ${faces.length} personas, pero no veo la ficha +1. Puedes enviarla y la revisará el organizador (o prueba otra foto con la ficha bien visible).`);
   } catch (err) {
     console.error(err);
     check("bad", "😕 No pude analizar la foto (¿sin conexión?). Inténtalo de nuevo.");
@@ -243,19 +255,13 @@ $("#send").addEventListener("click", async () => {
   if (!photo) return;
   const btn = $("#send"); btn.disabled = true; btn.textContent = "Enviando…";
   try {
-    const id = doc(collection(db, "claims")).id;
-    const batch = writeBatch(db);
-    batch.set(doc(db, "claims", id), {
-      player: me.slug, playerName: me.name, note: $("#note").value.trim().slice(0, 120),
-      status: "pending", createdAt: serverTimestamp(),
-    });
-    batch.set(doc(db, "images", id), { data: photo });
-    await batch.commit();
-    toast("🎁 ¡Enviada! Espera a que la aprueben");
-    photo = null; $("#file").value = ""; $("#note").value = ""; $("#preview").hidden = true; $("#check").hidden = true;
+    await api.claim(me.slug, $("#note").value.trim(), photo, fichaOk);
+    refresh();
+    toast(fichaOk ? "⭐ ¡Punto conseguido!" : "🎁 Enviada: la revisará el organizador");
+    photo = null; fichaOk = false; $("#file").value = ""; $("#note").value = ""; $("#preview").hidden = true; $("#check").hidden = true;
     document.querySelector('[data-tab="rank"]').click();
   } catch (err) { console.error(err); toast("Error al enviar 😢 Inténtalo otra vez"); btn.disabled = false; }
-  btn.textContent = "🎁 Enviar para aprobación";
+  btn.textContent = "🎁 Enviar";
 });
 </script>
 </body>

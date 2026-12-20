@@ -1,5 +1,4 @@
-import { doc, getDoc } from "./firebase.js";
-import { db, UNLOCK_AT } from "./firebase.js";
+import { api, UNLOCK_AT } from "./api.js";
 
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -16,12 +15,11 @@ export function loadScript(src) {
   });
 }
 
-// ---------- imágenes (guardadas como dataURL en Firestore) ----------
+// ---------- imágenes (guardadas como dataURL en la base de datos) ----------
 const imgCache = new Map();
 export async function getImage(id) {
   if (imgCache.has(id)) return imgCache.get(id);
-  const snap = await getDoc(doc(db, "images", id));
-  const data = snap.exists() ? snap.data().data : null;
+  const data = await api.image(id);
   if (data) imgCache.set(id, data);
   return data;
 }

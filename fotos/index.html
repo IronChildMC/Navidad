@@ -14,13 +14,12 @@
 <div class="wrap">
   <h1>🎅 Panel de Santa</h1>
   <p class="sub">Aprueba o rechaza las fotos</p>
-  <div class="banner" id="cfgwarn" hidden>⚠️ Falta configurar Firebase en <code>firebase.js</code>.</div>
+  <div class="banner" id="cfgwarn" hidden>⚠️ Falta configurar el servidor en <code>api.js</code>.</div>
 
   <section class="card" id="login" hidden>
     <h2>Acceso organizador</h2>
     <form id="login-form">
-      <input type="email" id="email" placeholder="Email" required autocomplete="username">
-      <input type="password" id="pass" placeholder="Contraseña" required autocomplete="current-password">
+      <input type="password" id="pass" placeholder="Contraseña del organizador" required autocomplete="current-password">
       <button class="block" type="submit">🔑 Entrar</button>
     </form>
   </section>
@@ -41,8 +40,7 @@
 </div>
 
 <script type="module">
-import { db, auth, configured, collection, doc, onSnapshot, writeBatch, updateDoc,
-  signInWithEmailAndPassword, signOut, onAuthStateChanged } from "../firebase.js";
+import { api, configured, setAdminPassword, hasAdminPassword } from "../api.js";
 import { esc, getImage, downloadZip, startSnow, toast } from "../shared.js";
 
 const $ = (s) => document.querySelector(s);
@@ -50,22 +48,29 @@ $("#lights").innerHTML = "<i></i>".repeat(Math.ceil(innerWidth / 38));
 startSnow();
 if (!configured) { $("#cfgwarn").hidden = false; throw new Error("sin configurar"); }
 
-let claims = [], filter = "pending", unsub = null;
+let claims = [], filter = "pending", timer = null;
 
-onAuthStateChanged(auth, (user) => {
-  $("#login").hidden = !!user; $("#panel").hidden = !user;
-  if (unsub) { unsub(); unsub = null; }
-  if (user) unsub = onSnapshot(collection(db, "claims"),
-    (s) => { claims = s.docs.map((d) => ({ id: d.id, ...d.data() })); render(); },
-    (e) => { console.error(e); toast("Sin permisos: ¿es este el email de administrador?"); });
-});
+async function refresh() {
+  try { claims = (await api.state()).claims; render(); }
+  catch (e) { console.warn(e); }
+}
+async function enter() {
+  $("#login").hidden = true; $("#panel").hidden = false;
+  await refresh(); timer = setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+}
+function leave() {
+  clearInterval(timer); setAdminPassword(""); $("#login").hidden = false; $("#panel").hidden = true;
+}
+if (hasAdminPassword()) api.adminPing().then(enter).catch(leave);
+else $("#login").hidden = false;
 
 $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  try { await signInWithEmailAndPassword(auth, $("#email").value.trim(), $("#pass").value); }
-  catch { toast("Email o contraseña incorrectos"); }
+  setAdminPassword($("#pass").value);
+  try { await api.adminPing(); $("#pass").value = ""; enter(); }
+  catch { setAdminPassword(""); toast("Contraseña incorrecta"); }
 });
-$("#logout").addEventListener("click", () => signOut(auth));
+$("#logout").addEventListener("click", leave);
 
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
   filter = b.dataset.f;
@@ -73,7 +78,7 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
   render();
 }));
 
-const ts = (c) => c.createdAt?.toMillis?.() ?? Date.now();
+const ts = (c) => c.createdAt || 0;
 const loaded = new Set();
 
 function render() {
@@ -85,9 +90,9 @@ function render() {
     <div class="card item" data-id="${c.id}">
       <img id="im-${c.id}" alt="cargando…">
       <div class="meta">
-        <h2 style="color:var(--green)">${esc(c.playerName)}</h2>
+        <h2 style="color:var(--green)">${esc(c.playerName)} ${c.auto ? '<span class="badge approved" style="font-size:.8rem">🤖 auto</span>' : ""}</h2>
         <div>${esc(c.note || "Sin comentario")}</div>
-        <div class="muted">${c.createdAt ? c.createdAt.toDate().toLocaleString("es-ES") : ""}</div>
+        <div class="muted">${c.createdAt ? new Date(c.createdAt).toLocaleString("es-ES") : ""}</div>
         <div class="acts">
           ${c.status !== "approved" ? '<button class="green" data-a="approved">✅ Dar punto</button>' : ""}
           ${c.status !== "rejected" ? '<button data-a="rejected">❌ Rechazar</button>' : ""}
@@ -115,10 +120,11 @@ $("#list").addEventListener("click", async (e) => {
   try {
     if (a === "delete") {
       if (!confirm("¿Borrar esta foto definitivamente?")) return;
-      const b = writeBatch(db); b.delete(doc(db, "claims", id)); b.delete(doc(db, "images", id)); await b.commit();
+      await api.remove(id);
     } else {
-      await updateDoc(doc(db, "claims", id), { status: a });
+      await api.setStatus(id, a);
     }
+    await refresh();
   } catch (err) { console.error(err); toast("No se pudo guardar 😢"); }
 });
 
