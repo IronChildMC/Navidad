@@ -150,3 +150,16 @@ a.btn.wide { display: block; margin: 10px 0 4px; }
 .g-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .g-acts button { padding: 9px 18px; }
 .propose { display: flex; gap: 8px; } .propose input { margin: 0; flex: 1; } .propose button { flex: none; }
+
+/* Minijuego sincronizado Pose en 3D */
+#pose3d-modal{position:fixed;inset:0;z-index:10000;background:#07120feF;display:none;align-items:center;justify-content:center;padding:16px;overflow:auto}
+#pose3d-modal.show{display:flex}
+.pose3d-panel{position:relative;width:min(900px,100%);background:#10231c;border:1px solid #47745b;border-radius:22px;padding:22px;color:#f7fff8;box-shadow:0 20px 80px #0009}
+.pose3d-close{position:absolute;right:14px;top:12px;background:#294438;color:white;border:0;border-radius:50%;width:36px;height:36px;font-size:25px;cursor:pointer}
+.pose3d-head{display:flex;align-items:center;gap:12px;margin:0 38px 18px 0}.pose3d-head>span{font-size:38px}.pose3d-head h2{margin:0}.pose3d-head p{margin:3px 0;color:#b8d5c3}
+.pose3d-grid{display:grid;grid-template-columns:1fr 1.25fr;gap:16px}.pose3d-target,.pose3d-camera{background:#193329;border:1px solid #355b48;border-radius:16px;padding:14px;text-align:center;min-width:0}.pose3d-target h3,.pose3d-camera h3{font-size:.78rem;letter-spacing:1.5px;color:#b7d9c3;margin:0 0 10px}
+#pose3d-figure{height:250px;display:grid;place-items:center}#pose3d-figure svg{height:100%;max-width:100%;fill:none;stroke:#f6d477;stroke-width:8;stroke-linecap:round;stroke-linejoin:round}#pose3d-name{display:block;color:#ffe29a}
+.pose3d-video{position:relative;background:#07100c;border-radius:12px;overflow:hidden;aspect-ratio:4/3}.pose3d-video video,.pose3d-video canvas{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;transform:scaleX(-1)}.pose3d-video canvas{z-index:2}.pose3d-camera-hint{position:absolute;inset:0;display:grid;place-items:center;color:#cfe6d6;padding:20px}.pose3d-camera>button{margin-top:12px;width:100%}.pose3d-meter{height:9px;background:#07100c;border-radius:9px;margin-top:12px;overflow:hidden}.pose3d-meter i{display:block;height:100%;width:0;background:#75e5a0;transition:width .1s}.pose3d-camera p{font-size:.85rem;color:#c2d9ca;margin:9px 0 0}.pose3d-result{margin-top:16px;padding:15px;text-align:center;background:#315a3e;border-radius:12px;font-weight:800;font-size:1.15rem}
+@media(max-width:650px){.pose3d-grid{grid-template-columns:1fr}.pose3d-panel{padding:16px}.pose3d-target{display:grid;grid-template-columns:100px 1fr;align-items:center;text-align:left}.pose3d-target h3{grid-column:1/-1}.pose3d-target #pose3d-figure{height:145px;grid-row:2/4}}
+#pose3d-figure svg{filter:drop-shadow(7px 8px 0 #07130d);transform:perspective(520px) rotateY(-13deg) rotateX(4deg);}
+#pose3d-figure{height:250px;overflow:hidden;border-radius:12px}#pose3d-avatar{display:block;width:100%;height:100%}

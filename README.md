@@ -13,20 +13,17 @@ GitHub Pages no guarda datos, así que ranking y fotos viven en **Cloudflare** (
 
 ## 1. Crear la base de datos (D1)
 
-1. Crea cuenta en <https://dash.cloudflare.com/sign-up> (solo email).
-2. Menú **Storage & Databases → D1 SQL Database → Create** → nombre `navidad`.
-3. Dentro de la base de datos: pestaña **Console**, pega el contenido de `worker/schema.sql` y pulsa **Execute**.
+1. En Cloudflare abre **Storage & Databases → D1 SQL Database** y crea (o abre) la base `navidad`.
+2. Entra en **Console**.
+3. Si es una base nueva y vacía, pega `worker/schema.sql` entero y pulsa **Execute**.
+4. Si ya estabas usando el juego y ya tienes jugadores/fotos, NO ejecutes `schema.sql` encima ni borres tablas: pega `worker/migration.sql` y pulsa **Execute**. Añade las tablas de votaciones y Pose en 3D sin borrar tus datos.
+5. Solo si tu base es muy antigua y todavía no tiene `draws` o la columna `claims.people`, ejecuta primero `worker/migration_legacy.sql`. Si ya existen, NO ejecutes ese archivo.
 
-> **¿Ya habías ejecutado una versión anterior de `schema.sql`?** Tienes dos opciones, elige una:
-> - **Conservar los datos**: ejecuta en la consola el contenido de `worker/migration.sql` (solo una vez).
-> - **Empezar de cero** (lo más fácil si solo tienes datos de prueba): ejecuta `DROP TABLE players; DROP TABLE claims; DROP TABLE images;` y luego pega `worker/schema.sql` entero.
->
-> Además tienes que **volver a pegar `worker/worker.js`** en el Worker (Edit code → pegar → Deploy), porque ha cambiado.
 
 ## 2. Crear el Worker (el "servidor")
 
 1. **Compute (Workers) → Create → Create Worker** → nombre `navidad-api` → **Deploy**.
-2. **Edit code**: borra lo que hay, pega todo `worker/worker.js` y pulsa **Deploy**.
+2. **Edit code**: borra lo que hay, pega todo `worker/worker.js` (la versión actualizada que viene en esta carpeta) y pulsa **Deploy**.
 3. Vuelve al Worker → **Settings → Bindings → Add → D1 database**: variable `DB`, elige `navidad` → Deploy.
 4. **Settings → Variables and Secrets → Add**:
    - Tipo **Secret**, nombre `ADMIN_PASSWORD`, valor: la contraseña que quieras para `/fotos` (larga, no uses una típica).
@@ -76,3 +73,15 @@ Si no te deja subir la foto, abre la consola del navegador: un error de "CORS" s
 - Si dos personas escriben el mismo nombre, entran como el mismo jugador (no hay contraseñas).
 - Límites gratuitos de Cloudflare (100.000 peticiones/día en Workers, 5 GB en D1): de sobra para una cena familiar.
 - Para probar en local no abras el HTML con doble clic (los módulos ES no cargan con `file://`): usa `python3 -m http.server` en la carpeta y entra en `localhost:8000`. Si pusiste `ALLOWED_ORIGIN`, para esa prueba quítalo temporalmente.
+
+
+## Votaciones y minijuego Pose en 3D (añadido)
+
+- La página `votar.html` incluye Pose en 3D entre los juegos.
+- Cuando el organizador cierra la votación y gana Pose en 3D, todos los jugadores que tengan abierta la web reciben la ventana del minijuego.
+- Cada jugador activa su cámara. La detección corporal se procesa en el navegador; el servidor sincroniza la pose elegida y registra un único ganador por ronda.
+- El ganador recibe +1 punto en el ranking. Los puntos de Pose se guardan aparte y no se pierden al reiniciar una votación.
+- Para aplicar a una D1 ya existente, ejecuta `worker/migration.sql` una sola vez. No borra tus jugadores ni fotos. Si creas una D1 desde cero, ejecuta `worker/schema.sql`.
+- Sustituye el código del Worker por `worker/worker.js` y despliega. Conserva el binding D1 `DB` y el secreto `ADMIN_PASSWORD`.
+
+**Nota de cámara:** Pose en 3D necesita que la web esté en HTTPS (GitHub Pages sirve HTTPS). La cámara no se envía al servidor. La comprobación de pose se hace en el navegador y el servidor garantiza que solo haya un ganador registrado; como cualquier juego web basado en cámara, no es un sistema anti-trampas infalible.

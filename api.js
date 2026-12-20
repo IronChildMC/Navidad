@@ -45,4 +45,6 @@ export const api = {
   closeVotes: () => call("/api/votes/close", { method: "POST", body: {} }),
   resetVotes: () => call("/api/votes/reset", { method: "POST", body: {} }),
   deleteGame: (id) => call("/api/votes/games/" + encodeURIComponent(id), { method: "DELETE" }),
+  poseState: () => call("/api/pose/state"),
+  poseClaim: (player, poseId, score) => call("/api/pose/claim", { method: "POST", body: { player, poseId, score } }),
 };

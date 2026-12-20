@@ -138,7 +138,7 @@ startSnow();
 if (!configured) { $("#cfgwarn").hidden = false; throw new Error("Sin configurar"); }
 
 let me = null;            // {name, slug}
-let players = [], claims = [];
+let players = [], claims = [], poseWins = [];
 let tab = "rank";
 
 // ---------- login ----------
@@ -170,7 +170,7 @@ async function refresh() {
   try {
     const txt = JSON.stringify(await api.state());
     if (txt === lastJson) return; lastJson = txt;
-    const s = JSON.parse(txt); players = s.players; claims = s.claims; render();
+    const s = JSON.parse(txt); players = s.players; claims = s.claims; poseWins = s.poseWins || []; render();
   } catch (e) { console.warn("sin conexión", e); }
 }
 function listen() {
@@ -186,6 +186,7 @@ function renderRank() {
   const pts = {};
   players.forEach((p) => (pts[p.id] = 0));
   claims.filter((c) => c.status === "approved").forEach((c) => (pts[c.player] = (pts[c.player] || 0) + 1));
+  poseWins.forEach((w) => (pts[w.player] = (pts[w.player] || 0) + 1));
   const names = Object.fromEntries(players.map((p) => [p.id, p.name]));
   claims.forEach((c) => (names[c.player] ||= c.playerName));
   const rows = Object.keys(pts).map((id) => ({ id, name: names[id] || id, pts: pts[id] }))
@@ -449,5 +450,6 @@ $("#send").addEventListener("click", async () => {
 // arrancar (al final, cuando ya está todo declarado)
 showScreen();
 </script>
+<script type="module" src="pose-game.js"></script>
 </body>
 </html>
