@@ -66,7 +66,8 @@
 
           <div class="step">
             <h3>1️⃣ Foto con las <span class="reqtxt">?</span> personas</h3>
-            <label class="drop">📷 Hacer / elegir foto de las personas<input type="file" id="file" accept="image/*"></label>
+            <button type="button" class="gold block" id="cam1">📷 Abrir cámara</button>
+            <p class="muted" style="text-align:center;margin:8px 0 0">La foto se hace en el momento con la cámara.</p>
             <img class="preview" id="preview" hidden alt="">
             <div class="check wait" id="check" hidden></div>
           </div>
@@ -76,7 +77,7 @@
             <p style="text-align:center;margin:0 0 8px"><img src="ficha.png" alt="Ficha +1" style="width:70px;border-radius:10px"></p>
             <div class="camrow off" id="drop2">
               <button type="button" class="gold block" id="cam2">📷 Abrir cámara con guía</button>
-              <label class="alt">o elegir una foto de la galería<input type="file" id="file2" accept="image/*" disabled></label>
+              <p class="muted" style="text-align:center;margin:8px 0 0">La foto de la ficha tiene que hacerse en el momento con la cámara.</p>
             </div>
             <img class="preview" id="preview2" hidden alt="">
             <div class="check wait" id="check2" hidden></div>
@@ -105,15 +106,15 @@
   <video id="cam-video" playsinline muted autoplay></video>
   <div class="cam-box" id="cam-box"><div class="cam-min"></div></div>
   <div class="cam-top">
-    <b>Encaja la ficha dentro del cuadro</b>
-    <span>Acerca el móvil unos 12-15 cm. La ficha tiene que ser más grande que el cuadro de puntos y no pasar del cuadro grande.</span>
+    <b id="cam-title"></b>
+    <span id="cam-sub"></span>
   </div>
   <div class="cam-bottom">
-    <span class="cam-hint">Si la imagen sale borrosa, aleja un poco el móvil. Buena luz y sin sombras.</span>
+    <span class="cam-hint" id="cam-hint"></span>
     <div class="cam-btns">
       <button type="button" class="ghost" id="cam-cancel">✕ Cancelar</button>
       <button type="button" id="cam-shot" class="shot" aria-label="Hacer foto"></button>
-      <button type="button" class="ghost" id="cam-gallery">🖼️ Galería</button>
+      <button type="button" class="ghost" id="cam-flip">🔄 Girar</button>
     </div>
   </div>
 </div>
@@ -266,9 +267,8 @@ function ensureFaceApi() {
 
 function resetPhotos() {
   photo = photo2 = null; fichaOk = false;
-  for (const id of ["#file", "#file2"]) $(id).value = "";
   $("#preview").hidden = $("#preview2").hidden = $("#check").hidden = $("#check2").hidden = true;
-  $("#drop2").classList.add("off"); $("#file2").disabled = true;
+  $("#drop2").classList.add("off");
   $("#send").disabled = true; $("#send").textContent = "🎁 Enviar";
 }
 
@@ -299,10 +299,10 @@ $("#roll").addEventListener("click", async () => {
 });
 
 // Foto 1: personas
-$("#file").addEventListener("change", async (e) => {
-  const file = e.target.files[0]; if (!file || required === null) return;
+async function handlePeople(file) {
+  if (!file || required === null) return;
   photo = null; photo2 = null; fichaOk = false;
-  $("#send").disabled = true; $("#drop2").classList.add("off"); $("#file2").disabled = true; $("#preview2").hidden = $("#check2").hidden = true;
+  $("#send").disabled = true; $("#drop2").classList.add("off"); $("#preview2").hidden = $("#check2").hidden = true;
   check("#check", "wait", "🔎 Contando personas… (la primera vez tarda unos segundos)");
   try {
     const { canvas, dataUrl } = await compressImage(file);
@@ -312,7 +312,7 @@ $("#file").addEventListener("change", async (e) => {
     if (faces.length >= required) {
       photo = dataUrl;
       check("#check", "ok", `✅ He detectado ${faces.length} personas (te tocaban ${required}).`);
-      $("#drop2").classList.remove("off"); $("#file2").disabled = false;
+      $("#drop2").classList.remove("off");
     } else {
       check("#check", "bad", `🙈 Solo he detectado ${faces.length} persona${faces.length === 1 ? "" : "s"} y te tocan <b>${required}</b>. Tienen que verse las caras. Prueba otra foto.`);
     }
@@ -320,9 +320,9 @@ $("#file").addEventListener("change", async (e) => {
     console.error(err);
     check("#check", "bad", "😕 No pude analizar la foto (¿sin conexión?). Inténtalo de nuevo.");
   }
-});
+}
 
-// Foto 2: ficha (la imagen puede venir de la cámara guiada o de la galería)
+// Foto 2: ficha (siempre hecha con la cámara guiada)
 async function handleFicha(file) {
   if (!file || !photo) return;
   photo2 = null; fichaOk = false; $("#send").disabled = true;
@@ -342,28 +342,49 @@ async function handleFicha(file) {
     check("#check2", "bad", "😕 No pude leer la foto. Inténtalo de nuevo.");
   }
 }
-$("#file2").addEventListener("change", (e) => handleFicha(e.target.files[0]));
 
-// ---------- cámara guiada ----------
-let camStream = null;
+// ---------- cámara (solo en directo, sin galería) ----------
+let camStream = null, camMode = null, camFacing = "environment";
+const CAM_TEXT = {
+  people: {
+    title: () => `Haz la foto con las ${required} personas`,
+    sub: () => "Que se vean bien todas las caras, de frente y con buena luz.",
+    hint: () => "Usa 🔄 Girar si prefieres la cámara frontal.",
+  },
+  ficha: {
+    title: () => "Encaja la ficha dentro del cuadro",
+    sub: () => "Acerca el móvil unos 12-15 cm. La ficha tiene que ser más grande que el cuadro de puntos y no pasar del cuadro grande.",
+    hint: () => "Si la imagen sale borrosa, aleja un poco el móvil. Buena luz y sin sombras.",
+  },
+};
 
-async function openCam() {
-  if (!photo) return;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $("#file2").click(); return; }
+async function startStream() {
+  if (camStream) camStream.getTracks().forEach((t) => t.stop());
+  camStream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: camFacing }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    audio: false,
+  });
+  const v = $("#cam-video");
+  v.srcObject = camStream;
+  v.classList.toggle("mirror", camFacing === "user");
+  await v.play().catch(() => {});
+}
+
+async function openCam(mode) {
+  if (mode === "ficha" ? !photo : required === null) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast("Este navegador no permite usar la cámara. Prueba con Chrome o Safari."); return; }
+  camMode = mode; camFacing = "environment";
+  const t = CAM_TEXT[mode];
+  $("#cam-title").textContent = t.title(); $("#cam-sub").textContent = t.sub(); $("#cam-hint").textContent = t.hint();
+  $("#cam-box").hidden = mode !== "ficha";
   try {
-    camStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-      audio: false,
-    });
-    const v = $("#cam-video");
-    v.srcObject = camStream;
+    await startStream();
     $("#cam").hidden = false;
     document.body.style.overflow = "hidden";
-    await v.play().catch(() => {});
   } catch (err) {
     console.warn("cámara no disponible", err);
     closeCam();
-    toast("No pude abrir la cámara 😕 Usa «elegir una foto de la galería»");
+    toast("No pude abrir la cámara 😕 Da permiso de cámara a esta página e inténtalo de nuevo");
   }
 }
 
@@ -375,30 +396,36 @@ function closeCam() {
   document.body.style.overflow = "";
 }
 
-// recorta del vídeo exactamente la zona del cuadro grande
+// ficha: recorta la zona del cuadro grande · personas: toda la imagen que se ve en pantalla
 function shoot() {
   const v = $("#cam-video");
   if (!v.videoWidth) return toast("La cámara aún está arrancando…");
-  const vr = v.getBoundingClientRect(), br = $("#cam-box").getBoundingClientRect();
+  const vr = v.getBoundingClientRect(), br = camMode === "ficha" ? $("#cam-box").getBoundingClientRect() : vr;
   const scale = Math.max(vr.width / v.videoWidth, vr.height / v.videoHeight);   // object-fit: cover
   const offX = (vr.width - v.videoWidth * scale) / 2, offY = (vr.height - v.videoHeight * scale) / 2;
   let sx = (br.left - vr.left - offX) / scale, sy = (br.top - vr.top - offY) / scale, sw = br.width / scale, sh = br.height / scale;
   sx = Math.max(0, sx); sy = Math.max(0, sy);
   sw = Math.min(sw, v.videoWidth - sx); sh = Math.min(sh, v.videoHeight - sy);
-  const out = Math.min(1280, Math.round(Math.min(sw, sh)));
-  const c = document.createElement("canvas"); c.width = c.height = out;
-  c.getContext("2d").drawImage(v, sx, sy, sw, sh, 0, 0, out, out);
+  const k = Math.min(1, 1600 / Math.max(sw, sh));
+  const c = document.createElement("canvas"); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+  c.getContext("2d").drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  const mode = camMode;
   c.toBlob((blob) => {
     if (!blob) return toast("No pude hacer la foto 😕");
     closeCam();
-    handleFicha(new File([blob], "ficha.jpg", { type: "image/jpeg" }));
+    if (mode === "ficha") handleFicha(new File([blob], "ficha.jpg", { type: "image/jpeg" }));
+    else handlePeople(new File([blob], "personas.jpg", { type: "image/jpeg" }));
   }, "image/jpeg", 0.92);
 }
 
-$("#cam2").addEventListener("click", openCam);
+$("#cam1").addEventListener("click", () => openCam("people"));
+$("#cam2").addEventListener("click", () => openCam("ficha"));
+$("#cam-flip").addEventListener("click", async () => {
+  camFacing = camFacing === "environment" ? "user" : "environment";
+  try { await startStream(); } catch (err) { camFacing = camFacing === "environment" ? "user" : "environment"; await startStream().catch(() => closeCam()); toast("No pude girar la cámara"); }
+});
 $("#cam-cancel").addEventListener("click", closeCam);
 $("#cam-shot").addEventListener("click", shoot);
-$("#cam-gallery").addEventListener("click", () => { closeCam(); $("#file2").click(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden && camStream) closeCam(); });
 
 $("#send").addEventListener("click", async () => {
