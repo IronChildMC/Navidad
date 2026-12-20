@@ -127,3 +127,26 @@ button.block { width: 100%; margin-top: 10px; }
 button.shot { width: 74px; height: 74px; padding: 0; border-radius: 50%; background: #fff; border: 6px solid var(--gold); box-shadow: 0 0 0 3px #fff8; }
 button.shot:active { transform: scale(.92); box-shadow: 0 0 0 3px #fff8; }
 #cam video.mirror { transform: scaleX(-1); }
+
+/* enlaces con aspecto de botón + votación de juegos */
+a.btn.gold { background: linear-gradient(var(--gold), #d9a521); color: #4a2b00; box-shadow: 0 4px 0 #8a6200; }
+a.btn.ghost { background: transparent; color: var(--cream); box-shadow: none; border: 2px solid #fff6; padding: 7px 14px; font-size: .85rem; }
+a.btn.wide { display: block; margin: 10px 0 4px; }
+.status { text-align: center; font-weight: 800; margin: 0 0 8px; }
+.progress { height: 12px; border-radius: 999px; background: #e2d3b3; overflow: hidden; }
+.progress i { display: block; height: 100%; background: linear-gradient(#1f9d5a, var(--green)); transition: width .4s; }
+.winner { text-align: center; background: linear-gradient(var(--gold), #d9a521); color: #4a2b00; border-radius: 16px; padding: 16px; margin: 0 0 6px; box-shadow: 0 5px 0 #8a6200; }
+.winner .w-big { font-family: "Mountains of Christmas", cursive; font-size: 2rem; line-height: 1.1; margin: 4px 0; }
+.game { background: #fff; border: 3px solid #e2d3b3; border-radius: 14px; padding: 12px; margin: 10px 0; }
+.game.mine { border-color: #1f9d5a; }
+.game.win { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold); }
+.g-top { display: flex; gap: 10px; align-items: center; }
+.g-emoji { font-size: 1.8rem; width: 40px; text-align: center; flex: none; }
+.g-info { flex: 1; min-width: 0; } .g-info b { display: block; font-size: 1.05rem; }
+.g-info small { display: block; opacity: .7; }
+.g-n { background: var(--red); color: #fff; border-radius: 999px; padding: 4px 12px; font-weight: 800; flex: none; }
+.bar { height: 8px; border-radius: 999px; background: #eee3c9; margin: 10px 0; overflow: hidden; }
+.bar i { display: block; height: 100%; background: linear-gradient(var(--gold), #d9a521); transition: width .4s; }
+.g-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.g-acts button { padding: 9px 18px; }
+.propose { display: flex; gap: 8px; } .propose input { margin: 0; flex: 1; } .propose button { flex: none; }

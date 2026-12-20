@@ -24,7 +24,7 @@ async function call(path, { method = "GET", body } = {}) {
   if (body) headers["content-type"] = "application/json";
   if (adminPw) headers["x-admin-password"] = adminPw;
   const res = await fetch(API_URL + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
-  if (!res.ok) { const e = new Error("HTTP " + res.status); e.status = res.status; throw e; }
+  if (!res.ok) { const e = new Error("HTTP " + res.status); e.status = res.status; e.body = await res.json().catch(() => null); throw e; }
   return res.json();
 }
 
@@ -38,4 +38,11 @@ export const api = {
   adminPing: () => call("/api/admin/ping"),
   setStatus: (id, status) => call("/api/admin/status", { method: "POST", body: { id, status } }),
   remove: (id) => call("/api/admin/claims/" + id, { method: "DELETE" }),
+  // votación de juegos
+  votes: (player) => call("/api/votes/state?player=" + encodeURIComponent(player || "")),
+  vote: (player, game) => call("/api/votes/vote", { method: "POST", body: { player, game } }),
+  propose: (player, name) => call("/api/votes/games", { method: "POST", body: { player, name } }),
+  closeVotes: () => call("/api/votes/close", { method: "POST", body: {} }),
+  resetVotes: () => call("/api/votes/reset", { method: "POST", body: {} }),
+  deleteGame: (id) => call("/api/votes/games/" + encodeURIComponent(id), { method: "DELETE" }),
 };

@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>¿A qué jugamos?</title>
+<link rel="icon" type="image/x-icon" href="favicon.ico">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="snow"></canvas>
+<div class="lights" id="lights"></div>
+
+<div class="wrap">
+  <h1>🗳️ ¿A qué jugamos?</h1>
+  <p class="sub">Vota tu juego favorito. Cuando voten todos, se juega al más votado.</p>
+  <p style="text-align:center;margin:0 0 6px"><a class="btn ghost" href="./">← Volver al juego de puntos</a></p>
+
+  <div class="banner" id="cfgwarn" hidden>⚠️ Falta configurar el servidor. Abre <code>api.js</code> y sigue el README.</div>
+  <div class="banner" id="srvwarn" hidden>⚠️ El servidor aún no tiene la votación. Hay que pegar el código nuevo en <code>worker.js</code> (mira el README de la votación).</div>
+
+  <!-- sin jugador -->
+  <section class="card" id="nologin" hidden>
+    <h2>Primero entra con tu nombre</h2>
+    <p>Para votar tienes que haber entrado en el juego de puntos.</p>
+    <a class="btn gold" href="./">🎁 Ir a entrar</a>
+  </section>
+
+  <section id="main" hidden>
+    <div class="card">
+      <div id="status"></div>
+      <div id="list"></div>
+    </div>
+
+    <div class="card" id="propose-card">
+      <h2>💡 Propón uno</h2>
+      <form id="propose-form" class="propose">
+        <input type="text" id="pname" maxlength="40" placeholder="Nombre de tu juego" autocomplete="off" required>
+        <button class="green" type="submit">Añadir</button>
+      </form>
+      <p class="muted" id="propose-note">Puedes proponer hasta 2 juegos. Aparecen para todos al momento.</p>
+    </div>
+
+    <div class="card" id="admin-card">
+      <h2>🎅 Organizador</h2>
+      <div id="admin-out" hidden>
+        <p class="muted">Aún no has entrado como organizador en este navegador.</p>
+        <button class="ghost" id="admin-login">Soy el organizador</button>
+      </div>
+      <div id="admin-in" hidden>
+        <div class="g-acts">
+          <button class="gold" id="adm-close">🏁 Cerrar votación ya</button>
+          <button class="green" id="adm-reset">🔁 Nueva votación</button>
+        </div>
+        <p class="muted">«Cerrar» decide con los votos que haya, aunque falte gente. «Nueva votación» borra los votos y el resultado, y conserva los juegos.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script type="module">
+import { api, configured, hasAdminPassword, setAdminPassword } from "./api.js";
+import { esc, startSnow, toast } from "./shared.js";
+
+const $ = (s) => document.querySelector(s);
+$("#lights").innerHTML = "<i></i>".repeat(Math.ceil(innerWidth / 38));
+startSnow();
+
+if (!configured) { $("#cfgwarn").hidden = false; throw new Error("Sin configurar"); }
+
+let me = null;
+try { me = JSON.parse(localStorage.getItem("navidad-player")); } catch {}
+if (!me || !me.slug) { $("#nologin").hidden = false; throw new Error("Sin jugador"); }
+
+let state = null, lastJson = "";
+
+function render() {
+  const s = state, closed = !!s.result;
+  const win = closed ? s.games.find((g) => g.id === s.result.gameId) : null;
+  const pct = s.total ? Math.min(100, Math.round((s.voted / s.total) * 100)) : 0;
+
+  $("#status").innerHTML = closed && win
+    ? `<div class="winner"><div>🎉 ¡Se juega a…!</div><div class="w-big">${esc(win.emoji)} ${esc(win.name)}</div>
+        ${s.result.tied ? "<small>Había empate y ha decidido el sorteo 🎲</small>" : ""}</div>`
+    : `<p class="status">Han votado ${s.voted} de ${s.total}</p><div class="progress"><i style="width:${pct}%"></i></div>`;
+
+  const base = Math.max(1, s.voted);
+  $("#list").innerHTML = s.games.map((g) => {
+    const mine = s.myVote === g.id, isWin = closed && s.result.gameId === g.id;
+    return `<div class="game ${mine ? "mine" : ""} ${isWin ? "win" : ""}">
+      <div class="g-top"><span class="g-emoji">${esc(g.emoji)}</span>
+        <div class="g-info"><b>${esc(g.name)}</b>${g.desc ? `<small>${esc(g.desc)}</small>` : ""}${g.custom ? `<small>💡 Propuesto por ${esc(g.by)}</small>` : ""}</div>
+        <span class="g-n">${g.votes}</span></div>
+      <div class="bar"><i style="width:${Math.round((g.votes / base) * 100)}%"></i></div>
+      <div class="g-acts">
+        <button class="${mine ? "green" : "gold"}" data-vote="${esc(g.id)}" ${closed ? "disabled" : ""}>${mine ? "✅ Tu voto" : "🗳️ Votar"}</button>
+        ${hasAdminPassword() && g.custom ? `<button class="ghost" data-del="${esc(g.id)}">🗑️ Quitar</button>` : ""}
+      </div></div>`;
+  }).join("");
+
+  $("#propose-card").hidden = closed;
+  const adm = hasAdminPassword();
+  $("#admin-in").hidden = !adm; $("#admin-out").hidden = adm;
+}
+
+function apply(s) {
+  const txt = JSON.stringify(s);
+  if (txt === lastJson) return;
+  lastJson = txt; state = s; render();
+}
+
+async function load() {
+  try { apply(await api.votes(me.slug)); $("#srvwarn").hidden = true; $("#main").hidden = false; }
+  catch (e) {
+    console.warn(e);
+    if (e.status === 404 && !state) $("#srvwarn").hidden = false;
+  }
+}
+
+const errText = {
+  closed: "La votación ya se cerró 🔒", dup: "Ya hay un juego con ese nombre", short: "Escribe al menos 3 letras",
+  limit: "Solo puedes proponer 2 juegos", player: "Tu jugador ya no existe: entra de nuevo en el juego de puntos",
+  novotes: "Todavía no ha votado nadie", auth: "Contraseña de organizador incorrecta",
+};
+const fail = (e) => { console.error(e); toast(errText[e.body && e.body.error] || "Error de conexión 😢"); };
+
+$("#list").addEventListener("click", async (e) => {
+  const v = e.target.closest("[data-vote]"), d = e.target.closest("[data-del]");
+  if (v) {
+    v.disabled = true;
+    try { apply(await api.vote(me.slug, v.dataset.vote)); } catch (err) { fail(err); load(); }
+  } else if (d && confirm("¿Quitar esta propuesta?")) {
+    try { apply(await api.deleteGame(d.dataset.del)); } catch (err) { fail(err); }
+  }
+});
+
+$("#propose-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = e.submitter || $("#propose-form button"); btn.disabled = true;
+  try { apply(await api.propose(me.slug, $("#pname").value)); $("#pname").value = ""; toast("💡 ¡Juego añadido!"); }
+  catch (err) { fail(err); }
+  btn.disabled = false;
+});
+
+$("#admin-login").addEventListener("click", async () => {
+  const pw = prompt("Contraseña de organizador");
+  if (!pw) return;
+  setAdminPassword(pw);
+  try { await api.adminPing(); toast("🎅 Hola, organizador"); render(); }
+  catch (err) { setAdminPassword(""); fail(err.status === 401 ? { body: { error: "auth" } } : err); }
+});
+
+$("#adm-close").addEventListener("click", async () => {
+  try { apply(await api.closeVotes()); } catch (err) { fail(err); }
+});
+$("#adm-reset").addEventListener("click", async () => {
+  if (!confirm("¿Empezar una votación nueva? Se borran los votos y el resultado.")) return;
+  try { apply(await api.resetVotes()); toast("🔁 Nueva votación"); } catch (err) { fail(err); }
+});
+
+load();
+setInterval(() => { if (!document.hidden) load(); }, 4000);
+</script>
+</body>
+</html>
