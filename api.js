@@ -2,7 +2,7 @@
 //  CONFIGURACIÓN  (sigue el README.md paso a paso)
 // ============================================================
 // URL de tu Worker de Cloudflare, sin barra final. Ej: https://navidad-api.tuusuario.workers.dev
-export const API_URL = "https://navidad-api.jacogalcraft.workers.dev";
+export const API_URL = "https://PEGA_AQUI.workers.dev";
 
 // Momento en que se habilita la descarga del ZIP para todos.
 // 24 de diciembre a las 24:00 = 25 de diciembre 00:00 (hora de España).
@@ -31,7 +31,9 @@ async function call(path, { method = "GET", body } = {}) {
 export const api = {
   state: () => call("/api/state"),
   join: (name) => call("/api/join", { method: "POST", body: { name } }),
-  claim: (player, note, image, auto) => call("/api/claims", { method: "POST", body: { player, note, image, auto } }),
+  draw: (player) => call("/api/draw/" + player),
+  rollDraw: (player) => call("/api/draw", { method: "POST", body: { player } }),
+  claim: (player, note, image, fichaImage, auto) => call("/api/claims", { method: "POST", body: { player, note, image, fichaImage, auto } }),
   image: (id) => call("/api/image/" + id).then((r) => r.data),
   adminPing: () => call("/api/admin/ping"),
   setStatus: (id, status) => call("/api/admin/status", { method: "POST", body: { id, status } }),

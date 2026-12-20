@@ -49,16 +49,38 @@
     <div id="tab-claim" hidden>
       <div class="card">
         <h2>📸 ¡Yo gané un punto!</h2>
-        <p class="muted">Sube una foto donde se vea a <b>al menos 2 personas</b> y la <b>ficha +1</b>. Si la detecto, ¡punto al instante! Si no, la revisa el organizador.</p>
-        <p style="text-align:center"><img src="ficha.png" alt="Ficha +1" style="width:90px;border-radius:12px"></p>
-        <input type="text" id="note" maxlength="120" placeholder="¿Qué pasó? (opcional)">
-        <label class="drop">
-          📷 Hacer / elegir foto
-          <input type="file" id="file" accept="image/*">
-        </label>
-        <img class="preview" id="preview" hidden alt="">
-        <div class="check wait" id="check" hidden></div>
-        <button class="block green" id="send" disabled>🎁 Enviar</button>
+
+        <div id="step-draw">
+          <p class="muted">Primero sortea cuántas personas tienen que salir en la foto. Después harás 2 fotos: una con las personas y otra con la ficha.</p>
+          <button class="gold block" id="roll">🎲 ¡Sortear!</button>
+        </div>
+
+        <div id="drawn" hidden>
+          <div class="dice" id="dice">?</div>
+          <p class="big"><b>Te tocan <span id="req">?</span> personas</b> 🎄</p>
+          <p class="muted" style="text-align:center">El sorteo se mantiene hasta que envíes tus fotos.</p>
+        </div>
+
+        <div id="steps" hidden>
+          <input type="text" id="note" maxlength="120" placeholder="¿Qué pasó? (opcional)" style="margin-top:10px">
+
+          <div class="step">
+            <h3>1️⃣ Foto con las <span class="reqtxt">?</span> personas</h3>
+            <label class="drop">📷 Hacer / elegir foto de las personas<input type="file" id="file" accept="image/*"></label>
+            <img class="preview" id="preview" hidden alt="">
+            <div class="check wait" id="check" hidden></div>
+          </div>
+
+          <div class="step">
+            <h3>2️⃣ Foto de la ficha +1</h3>
+            <p style="text-align:center;margin:0 0 8px"><img src="ficha.png" alt="Ficha +1" style="width:70px;border-radius:10px"></p>
+            <label class="drop off" id="drop2">📷 Foto de cerca de la ficha<input type="file" id="file2" accept="image/*" disabled></label>
+            <img class="preview" id="preview2" hidden alt="">
+            <div class="check wait" id="check2" hidden></div>
+          </div>
+
+          <button class="block green" id="send" disabled>🎁 Enviar</button>
+        </div>
       </div>
     </div>
 
@@ -96,7 +118,6 @@ let tab = "rank";
 
 // ---------- login ----------
 try { me = JSON.parse(localStorage.getItem("navidad-player")); } catch {}
-showScreen();
 
 function showScreen() {
   $("#screen-login").hidden = !!me;
@@ -112,7 +133,7 @@ $("#login-form").addEventListener("submit", async (e) => {
   try {
     me = await api.join(name);
     localStorage.setItem("navidad-player", JSON.stringify(me));
-    showScreen();
+    showScreen(); loadDraw();
   } catch (err) { console.error(err); toast("Error de conexión 😢"); }
 });
 
@@ -211,9 +232,9 @@ $("#dl-btn").addEventListener("click", (e) => {
   downloadZip(ok, e.currentTarget).catch(() => toast("No se pudo crear el ZIP"));
 });
 
-// ---------- reclamar punto + detección de 2 personas ----------
-let photo = null, fichaOk = false, faceReady = null;
-const check = (cls, txt) => { const c = $("#check"); c.hidden = false; c.className = "check " + cls; c.innerHTML = txt; };
+// ---------- sorteo + 2 fotos ----------
+let required = null, photo = null, photo2 = null, fichaOk = false, faceReady = null;
+const check = (sel, cls, txt) => { const c = $(sel); c.hidden = false; c.className = "check " + cls; c.innerHTML = txt; };
 
 function ensureFaceApi() {
   return (faceReady ||= (async () => {
@@ -222,47 +243,102 @@ function ensureFaceApi() {
   })().catch((e) => { faceReady = null; throw e; }));
 }
 
+function resetPhotos() {
+  photo = photo2 = null; fichaOk = false;
+  for (const id of ["#file", "#file2"]) $(id).value = "";
+  $("#preview").hidden = $("#preview2").hidden = $("#check").hidden = $("#check2").hidden = true;
+  $("#drop2").classList.add("off"); $("#file2").disabled = true;
+  $("#send").disabled = true; $("#send").textContent = "🎁 Enviar";
+}
+
+function setRequired(n) {
+  required = n;
+  $("#step-draw").hidden = n !== null;
+  $("#drawn").hidden = $("#steps").hidden = n === null;
+  if (n !== null) { $("#req").textContent = n; $("#dice").textContent = n; document.querySelectorAll(".reqtxt").forEach((e) => (e.textContent = n)); }
+  resetPhotos();
+}
+
+// recuperar un sorteo que ya estuviera hecho (aunque se recargue la página o se cambie de móvil)
+function loadDraw() { if (me) api.draw(me.slug).then((r) => setRequired(r.required)).catch(() => {}); }
+loadDraw();
+
+$("#roll").addEventListener("click", async () => {
+  const btn = $("#roll"); btn.disabled = true;
+  $("#drawn").hidden = false; $("#dice").classList.add("roll");
+  const spin = setInterval(() => ($("#dice").textContent = 2 + Math.floor(Math.random() * 3)), 90);
+  try {
+    const [r] = await Promise.all([api.rollDraw(me.slug), new Promise((res) => setTimeout(res, 1400))]);
+    clearInterval(spin); $("#dice").classList.remove("roll"); setRequired(r.required);
+  } catch (err) {
+    clearInterval(spin); $("#dice").classList.remove("roll"); $("#drawn").hidden = true;
+    console.error(err); toast("No se pudo sortear 😢 Inténtalo otra vez");
+  }
+  btn.disabled = false;
+});
+
+// Foto 1: personas
 $("#file").addEventListener("change", async (e) => {
-  const file = e.target.files[0]; if (!file) return;
-  photo = null; fichaOk = false; $("#send").disabled = true; $("#send").textContent = "🎁 Enviar";
-  check("wait", "🔎 Analizando la foto… (la primera vez tarda unos segundos)");
+  const file = e.target.files[0]; if (!file || required === null) return;
+  photo = null; photo2 = null; fichaOk = false;
+  $("#send").disabled = true; $("#drop2").classList.add("off"); $("#file2").disabled = true; $("#preview2").hidden = $("#check2").hidden = true;
+  check("#check", "wait", "🔎 Contando personas… (la primera vez tarda unos segundos)");
   try {
     const { canvas, dataUrl } = await compressImage(file);
     $("#preview").src = dataUrl; $("#preview").hidden = false;
     await ensureFaceApi();
     const faces = await faceapi.detectAllFaces(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 512, scoreThreshold: 0.4 }));
-    if (faces.length < 2) {
-      check("bad", `🙈 Solo he detectado ${faces.length} persona${faces.length === 1 ? "" : "s"}. Tienen que salir <b>2 o más</b> con la cara visible. Prueba otra foto.`);
-      return;
+    if (faces.length >= required) {
+      photo = dataUrl;
+      check("#check", "ok", `✅ He detectado ${faces.length} personas (te tocaban ${required}).`);
+      $("#drop2").classList.remove("off"); $("#file2").disabled = false;
+    } else {
+      check("#check", "bad", `🙈 Solo he detectado ${faces.length} persona${faces.length === 1 ? "" : "s"} y te tocan <b>${required}</b>. Tienen que verse las caras. Prueba otra foto.`);
     }
-    photo = dataUrl; $("#send").disabled = false;
-    check("wait", `✅ ${faces.length} personas detectadas. 🔎 Buscando la ficha +1… (la primera vez descarga ~13 MB)`);
-    try {
-      const r = await detectFichaInCanvas(canvas);
-      fichaOk = r.found;
-    } catch (err) { console.error(err); fichaOk = false; }
-    $("#send").textContent = fichaOk ? "🎁 ¡Enviar y llevarme el punto!" : "🎁 Enviar para revisión";
-    check(fichaOk ? "ok" : "wait", fichaOk
-      ? `✅ ${faces.length} personas y la ficha detectadas: ¡punto automático!`
-      : `⚠️ ${faces.length} personas, pero no veo la ficha +1. Puedes enviarla y la revisará el organizador (o prueba otra foto con la ficha bien visible).`);
   } catch (err) {
     console.error(err);
-    check("bad", "😕 No pude analizar la foto (¿sin conexión?). Inténtalo de nuevo.");
+    check("#check", "bad", "😕 No pude analizar la foto (¿sin conexión?). Inténtalo de nuevo.");
+  }
+});
+
+// Foto 2: ficha
+$("#file2").addEventListener("change", async (e) => {
+  const file = e.target.files[0]; if (!file || !photo) return;
+  photo2 = null; fichaOk = false; $("#send").disabled = true;
+  check("#check2", "wait", "🔎 Buscando la ficha +1… (la primera vez descarga ~13 MB)");
+  try {
+    const { canvas, dataUrl } = await compressImage(file);
+    $("#preview2").src = dataUrl; $("#preview2").hidden = false;
+    photo2 = dataUrl;
+    try { fichaOk = (await detectFichaInCanvas(canvas)).found; } catch (err) { console.error(err); fichaOk = false; }
+    $("#send").disabled = false;
+    $("#send").textContent = fichaOk ? "🎁 ¡Enviar y llevarme el punto!" : "🎁 Enviar para revisión";
+    check("#check2", fichaOk ? "ok" : "wait", fichaOk
+      ? "✅ Ficha detectada: ¡punto automático!"
+      : "⚠️ No veo la ficha +1. Puedes enviarla y la revisará el organizador, o repetir la foto acercándola y con buena luz.");
+  } catch (err) {
+    console.error(err);
+    check("#check2", "bad", "😕 No pude leer la foto. Inténtalo de nuevo.");
   }
 });
 
 $("#send").addEventListener("click", async () => {
-  if (!photo) return;
+  if (!photo || !photo2) return;
   const btn = $("#send"); btn.disabled = true; btn.textContent = "Enviando…";
   try {
-    await api.claim(me.slug, $("#note").value.trim(), photo, fichaOk);
-    refresh();
+    await api.claim(me.slug, $("#note").value.trim(), photo, photo2, fichaOk);
     toast(fichaOk ? "⭐ ¡Punto conseguido!" : "🎁 Enviada: la revisará el organizador");
-    photo = null; fichaOk = false; $("#file").value = ""; $("#note").value = ""; $("#preview").hidden = true; $("#check").hidden = true;
+    $("#note").value = ""; setRequired(null); refresh();
     document.querySelector('[data-tab="rank"]').click();
-  } catch (err) { console.error(err); toast("Error al enviar 😢 Inténtalo otra vez"); btn.disabled = false; }
-  btn.textContent = "🎁 Enviar";
+  } catch (err) {
+    console.error(err);
+    if (err.status === 400) { toast("Tu sorteo ya no es válido. Sortea de nuevo."); setRequired(null); }
+    else { toast("Error al enviar 😢 Inténtalo otra vez"); btn.disabled = false; btn.textContent = fichaOk ? "🎁 ¡Enviar y llevarme el punto!" : "🎁 Enviar para revisión"; }
+  }
 });
+
+// arrancar (al final, cuando ya está todo declarado)
+showScreen();
 </script>
 </body>
 </html>

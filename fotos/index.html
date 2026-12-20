@@ -88,9 +88,10 @@ function render() {
   const items = claims.filter((c) => c.status === filter).sort((a, b) => ts(a) - ts(b));
   $("#list").innerHTML = items.map((c) => `
     <div class="card item" data-id="${c.id}">
-      <img id="im-${c.id}" alt="cargando…">
+      <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start"><img id="im-${c.id}" alt="personas"><img id="imf-${c.id}" alt="ficha" style="width:110px;min-height:0" hidden></div>
       <div class="meta">
         <h2 style="color:var(--green)">${esc(c.playerName)} ${c.auto ? '<span class="badge approved" style="font-size:.8rem">🤖 auto</span>' : ""}</h2>
+        <div>👥 Tocaban <b>${c.people || 2}</b> personas</div>
         <div>${esc(c.note || "Sin comentario")}</div>
         <div class="muted">${c.createdAt ? new Date(c.createdAt).toLocaleString("es-ES") : ""}</div>
         <div class="acts">
@@ -105,6 +106,9 @@ function render() {
     const data = await getImage(c.id).catch(() => null);
     const el = document.getElementById("im-" + c.id);
     if (el && data) el.src = data;
+    const fdata = await getImage(c.id + "-f").catch(() => null);
+    const fel = document.getElementById("imf-" + c.id);
+    if (fel && fdata) { fel.src = fdata; fel.hidden = false; }
   });
 }
 

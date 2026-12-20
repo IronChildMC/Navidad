@@ -93,3 +93,15 @@ button.block { width: 100%; margin-top: 10px; }
 .adm .item img { width: 220px; max-width: 100%; border-radius: 12px; border: 3px solid var(--gold); cursor: pointer; background: #eee; min-height: 120px; object-fit: cover; }
 .adm .meta { flex: 1; min-width: 180px; } .adm .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 [hidden] { display: none !important; }
+
+/* sorteo y pasos */
+.dice { width: 96px; height: 96px; margin: 8px auto; border-radius: 22px; background: #fff; border: 4px solid var(--red); display: flex; align-items: center; justify-content: center;
+  font-family: "Mountains of Christmas", cursive; font-size: 3.4rem; color: var(--red); box-shadow: 0 6px 0 var(--red-d); }
+.dice.roll { animation: shake .12s infinite; }
+@keyframes shake { 0% { transform: rotate(-6deg) } 50% { transform: rotate(6deg) translateY(-4px) } 100% { transform: rotate(-6deg) } }
+.step { margin-top: 16px; padding-top: 12px; border-top: 2px dashed #e2d3b3; }
+.step h3 { margin: 0 0 8px; color: var(--green); font-size: 1.1rem; }
+.drop.off { opacity: .4; pointer-events: none; }
+.big { text-align: center; font-size: 1.15rem; margin: 4px 0 0; }
+.thumbs { display: flex; gap: 8px; margin-top: 8px; }
+.thumbs img { width: 50%; border-radius: 10px; border: 3px solid var(--gold); cursor: pointer; background: #eee; object-fit: cover; max-height: 220px; }
