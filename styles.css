@@ -105,3 +105,26 @@ button.block { width: 100%; margin-top: 10px; }
 .big { text-align: center; font-size: 1.15rem; margin: 4px 0 0; }
 .thumbs { display: flex; gap: 8px; margin-top: 8px; }
 .thumbs img { width: 50%; border-radius: 10px; border: 3px solid var(--gold); cursor: pointer; background: #eee; object-fit: cover; max-height: 220px; }
+
+/* paso 2: botón de cámara + enlace a la galería */
+.camrow.off { opacity: .4; pointer-events: none; }
+.camrow .alt { display: block; text-align: center; margin-top: 10px; font-weight: 800; font-size: .9rem; color: var(--green); text-decoration: underline; cursor: pointer; }
+.camrow .alt input { display: none; }
+
+/* cámara guiada */
+#cam { position: fixed; inset: 0; z-index: 300; background: #000; overflow: hidden; }
+#cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cam-box { position: absolute; left: 50%; top: 46%; width: min(82vw, 58vh); aspect-ratio: 1; transform: translate(-50%, -50%);
+  border: 4px solid var(--gold); border-radius: 18px; box-shadow: 0 0 0 100vmax #000a; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.cam-min { width: 40%; aspect-ratio: 1; border: 3px dashed #fff; border-radius: 10px; opacity: .85; }
+.cam-top { position: absolute; left: 0; right: 0; top: 0; padding: calc(env(safe-area-inset-top, 0px) + 14px) 16px 10px; text-align: center; color: #fff; display: flex; flex-direction: column; gap: 4px;
+  background: linear-gradient(#000c, #0000); }
+.cam-top b { font-size: 1.15rem; color: var(--gold); }
+.cam-top span { font-size: .85rem; opacity: .95; }
+.cam-bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 16px calc(env(safe-area-inset-bottom, 0px) + 18px); display: flex; flex-direction: column; gap: 12px; align-items: center;
+  background: linear-gradient(#0000, #000c); }
+.cam-hint { color: #fff; font-size: .85rem; text-align: center; opacity: .9; }
+.cam-btns { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 420px; }
+.cam-btns .ghost { min-width: 96px; }
+button.shot { width: 74px; height: 74px; padding: 0; border-radius: 50%; background: #fff; border: 6px solid var(--gold); box-shadow: 0 0 0 3px #fff8; }
+button.shot:active { transform: scale(.92); box-shadow: 0 0 0 3px #fff8; }
