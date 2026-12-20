@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>🎅 Panel del organizador</title>
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<canvas id="snow"></canvas>
+<div class="lights" id="lights"></div>
+
+<div class="wrap">
+  <h1>🎅 Panel de Santa</h1>
+  <p class="sub">Aprueba o rechaza las fotos</p>
+  <div class="banner" id="cfgwarn" hidden>⚠️ Falta configurar Firebase en <code>firebase.js</code>.</div>
+
+  <section class="card" id="login" hidden>
+    <h2>Acceso organizador</h2>
+    <form id="login-form">
+      <input type="email" id="email" placeholder="Email" required autocomplete="username">
+      <input type="password" id="pass" placeholder="Contraseña" required autocomplete="current-password">
+      <button class="block" type="submit">🔑 Entrar</button>
+    </form>
+  </section>
+
+  <section id="panel" hidden>
+    <div class="topbar">
+      <span class="me">⏳ <b id="n-pend">0</b> pendientes · ✅ <b id="n-ok">0</b> aprobadas</span>
+      <button class="ghost" id="logout">Salir</button>
+    </div>
+    <nav class="tabs">
+      <button data-f="pending" class="active">⏳ Pendientes</button>
+      <button data-f="approved">✅ Aprobadas</button>
+      <button data-f="rejected">❌ Rechazadas</button>
+    </nav>
+    <div class="card dl" id="zipbox"><button class="gold" id="zip">⬇️ Descargar aprobadas (ZIP)</button></div>
+    <div class="adm" id="list"></div>
+  </section>
+</div>
+
+<script type="module">
+import { db, auth, configured, collection, doc, onSnapshot, writeBatch, updateDoc,
+  signInWithEmailAndPassword, signOut, onAuthStateChanged } from "../firebase.js";
+import { esc, getImage, downloadZip, startSnow, toast } from "../shared.js";
+
+const $ = (s) => document.querySelector(s);
+$("#lights").innerHTML = "<i></i>".repeat(Math.ceil(innerWidth / 38));
+startSnow();
+if (!configured) { $("#cfgwarn").hidden = false; throw new Error("sin configurar"); }
+
+let claims = [], filter = "pending", unsub = null;
+
+onAuthStateChanged(auth, (user) => {
+  $("#login").hidden = !!user; $("#panel").hidden = !user;
+  if (unsub) { unsub(); unsub = null; }
+  if (user) unsub = onSnapshot(collection(db, "claims"),
+    (s) => { claims = s.docs.map((d) => ({ id: d.id, ...d.data() })); render(); },
+    (e) => { console.error(e); toast("Sin permisos: ¿es este el email de administrador?"); });
+});
+
+$("#login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try { await signInWithEmailAndPassword(auth, $("#email").value.trim(), $("#pass").value); }
+  catch { toast("Email o contraseña incorrectos"); }
+});
+$("#logout").addEventListener("click", () => signOut(auth));
+
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
+  filter = b.dataset.f;
+  document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("active", x === b));
+  render();
+}));
+
+const ts = (c) => c.createdAt?.toMillis?.() ?? Date.now();
+const loaded = new Set();
+
+function render() {
+  $("#n-pend").textContent = claims.filter((c) => c.status === "pending").length;
+  $("#n-ok").textContent = claims.filter((c) => c.status === "approved").length;
+  $("#zipbox").hidden = filter !== "approved";
+  const items = claims.filter((c) => c.status === filter).sort((a, b) => ts(a) - ts(b));
+  $("#list").innerHTML = items.map((c) => `
+    <div class="card item" data-id="${c.id}">
+      <img id="im-${c.id}" alt="cargando…">
+      <div class="meta">
+        <h2 style="color:var(--green)">${esc(c.playerName)}</h2>
+        <div>${esc(c.note || "Sin comentario")}</div>
+        <div class="muted">${c.createdAt ? c.createdAt.toDate().toLocaleString("es-ES") : ""}</div>
+        <div class="acts">
+          ${c.status !== "approved" ? '<button class="green" data-a="approved">✅ Dar punto</button>' : ""}
+          ${c.status !== "rejected" ? '<button data-a="rejected">❌ Rechazar</button>' : ""}
+          ${c.status !== "pending" ? '<button class="ghost" style="color:#333;border-color:#999" data-a="pending">↩︎ A pendiente</button>' : ""}
+          <button class="ghost" style="color:#333;border-color:#999" data-a="delete">🗑️</button>
+        </div>
+      </div>
+    </div>`).join("") || `<p class="muted" style="text-align:center">Nada por aquí 🎄</p>`;
+  items.forEach(async (c) => {
+    const data = await getImage(c.id).catch(() => null);
+    const el = document.getElementById("im-" + c.id);
+    if (el && data) el.src = data;
+  });
+}
+
+$("#list").addEventListener("click", async (e) => {
+  const card = e.target.closest(".item"); if (!card) return;
+  const id = card.dataset.id;
+  if (e.target.tagName === "IMG" && e.target.src) {
+    const lb = document.createElement("div"); lb.className = "lightbox";
+    lb.innerHTML = `<img src="${e.target.src}" alt=""><button class="ghost">Cerrar ✕</button>`;
+    lb.addEventListener("click", () => lb.remove()); document.body.appendChild(lb); return;
+  }
+  const a = e.target.dataset.a; if (!a) return;
+  try {
+    if (a === "delete") {
+      if (!confirm("¿Borrar esta foto definitivamente?")) return;
+      const b = writeBatch(db); b.delete(doc(db, "claims", id)); b.delete(doc(db, "images", id)); await b.commit();
+    } else {
+      await updateDoc(doc(db, "claims", id), { status: a });
+    }
+  } catch (err) { console.error(err); toast("No se pudo guardar 😢"); }
+});
+
+$("#zip").addEventListener("click", (e) => {
+  const ok = claims.filter((c) => c.status === "approved").sort((a, b) => ts(a) - ts(b));
+  if (!ok.length) return toast("No hay fotos aprobadas");
+  downloadZip(ok, e.currentTarget).catch(() => toast("No se pudo crear el ZIP"));
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🎄 El Juego de Navidad</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="snow"></canvas>
+<div class="lights" id="lights"></div>
+
+<div class="wrap">
+  <h1>🎄 El Juego de Navidad 🎅</h1>
+  <p class="sub">¡Gana puntos, sube tu foto y sube en la clasificación!</p>
+
+  <div class="banner" id="cfgwarn" hidden>⚠️ Falta configurar Firebase. Abre <code>firebase.js</code> y sigue el README.</div>
+
+  <!-- LOGIN -->
+  <section class="card" id="screen-login" hidden>
+    <h2>¿Cómo te llamas?</h2>
+    <form id="login-form">
+      <input type="text" id="name" maxlength="24" placeholder="Tu nombre" autocomplete="off" required>
+      <button class="block" type="submit">🎁 Entrar al juego</button>
+    </form>
+    <p class="muted">Si ya jugaste antes, escribe el mismo nombre para recuperar tus puntos.</p>
+  </section>
+
+  <!-- APP -->
+  <section id="screen-main" hidden>
+    <div class="topbar">
+      <div class="me">🎅 <b id="me-name"></b> · <span id="me-pts">0</span> pts</div>
+      <button class="ghost" id="logout">Cambiar jugador</button>
+    </div>
+
+    <nav class="tabs">
+      <button data-tab="rank" class="active">🏆 Ranking</button>
+      <button data-tab="claim">📸 ¡Gané!</button>
+      <button data-tab="catalog">🖼️ Catálogo</button>
+    </nav>
+
+    <!-- RANKING -->
+    <div id="tab-rank">
+      <div class="card"><h2>🏆 Clasificación</h2><ul class="rank" id="rank"></ul></div>
+      <div class="card"><h2>📬 Mis envíos</h2><div id="mine"></div></div>
+    </div>
+
+    <!-- RECLAMAR -->
+    <div id="tab-claim" hidden>
+      <div class="card">
+        <h2>📸 ¡Yo gané un punto!</h2>
+        <p class="muted">Sube una foto donde se vea a <b>al menos 2 personas</b>. Después el organizador la aprobará.</p>
+        <input type="text" id="note" maxlength="120" placeholder="¿Qué pasó? (opcional)">
+        <label class="drop">
+          📷 Hacer / elegir foto
+          <input type="file" id="file" accept="image/*">
+        </label>
+        <img class="preview" id="preview" hidden alt="">
+        <div class="check wait" id="check" hidden></div>
+        <button class="block green" id="send" disabled>🎁 Enviar para aprobación</button>
+      </div>
+    </div>
+
+    <!-- CATÁLOGO -->
+    <div id="tab-catalog" hidden>
+      <div class="card dl">
+        <h2>🎁 Álbum de la noche</h2>
+        <div id="dl-info"></div>
+        <button class="gold" id="dl-btn" disabled>⬇️ Descargar todo (ZIP)</button>
+      </div>
+      <div class="grid" id="grid"></div>
+      <p class="muted" id="grid-empty" style="text-align:center" hidden>Todavía no hay fotos aprobadas.</p>
+    </div>
+  </section>
+</div>
+
+<script type="module">
+import { db, configured, UNLOCK_AT,
+  collection, doc, getDoc, setDoc, writeBatch, onSnapshot, serverTimestamp } from "./firebase.js";
+import { esc, slugify, getImage, compressImage, loadScript, downloadZip, isUnlocked, countdownText, startSnow, toast } from "./shared.js";
+
+const $ = (s) => document.querySelector(s);
+const FACE_LIB = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js";
+const FACE_MODELS = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/";
+
+// luces
+$("#lights").innerHTML = "<i></i>".repeat(Math.ceil(innerWidth / 38));
+startSnow();
+
+if (!configured) { $("#cfgwarn").hidden = false; throw new Error("Firebase sin configurar"); }
+
+let me = null;            // {name, slug}
+let players = [], claims = [];
+let tab = "rank";
+
+// ---------- login ----------
+try { me = JSON.parse(localStorage.getItem("navidad-player")); } catch {}
+showScreen();
+
+function showScreen() {
+  $("#screen-login").hidden = !!me;
+  $("#screen-main").hidden = !me;
+  if (me) { $("#me-name").textContent = me.name; listen(); }
+}
+
+$("#login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("#name").value.trim().replace(/\s+/g, " ");
+  const slug = slugify(name);
+  if (!slug) return toast("Escribe un nombre válido");
+  try {
+    const ref = doc(db, "players", slug);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) await setDoc(ref, { name, createdAt: serverTimestamp() });
+    me = { name: snap.exists() ? snap.data().name : name, slug };
+    localStorage.setItem("navidad-player", JSON.stringify(me));
+    showScreen();
+  } catch (err) { console.error(err); toast("Error de conexión 😢"); }
+});
+
+$("#logout").addEventListener("click", () => { localStorage.removeItem("navidad-player"); location.reload(); });
+
+// ---------- datos en tiempo real ----------
+let listening = false;
+function listen() {
+  if (listening) return; listening = true;
+  onSnapshot(collection(db, "players"), (s) => { players = s.docs.map((d) => ({ id: d.id, ...d.data() })); render(); });
+  onSnapshot(collection(db, "claims"), (s) => { claims = s.docs.map((d) => ({ id: d.id, ...d.data() })); render(); });
+}
+
+const ts = (c) => c.createdAt?.toMillis?.() ?? Date.now();
+
+function render() { renderRank(); renderMine(); renderCatalog(); }
+
+function renderRank() {
+  const pts = {};
+  players.forEach((p) => (pts[p.id] = 0));
+  claims.filter((c) => c.status === "approved").forEach((c) => (pts[c.player] = (pts[c.player] || 0) + 1));
+  const names = Object.fromEntries(players.map((p) => [p.id, p.name]));
+  claims.forEach((c) => (names[c.player] ||= c.playerName));
+  const rows = Object.keys(pts).map((id) => ({ id, name: names[id] || id, pts: pts[id] }))
+    .sort((a, b) => b.pts - a.pts || a.name.localeCompare(b.name, "es"));
+  const medal = ["🥇", "🥈", "🥉"];
+  $("#rank").innerHTML = rows.map((r, i) => `
+    <li class="${r.id === me.slug ? "me-row" : ""}">
+      <span class="pos">${medal[i] && r.pts > 0 ? medal[i] : i + 1}</span>
+      <span class="nm">${esc(r.name)}</span><span class="pts">${r.pts} ⭐</span>
+    </li>`).join("") || "<p class='muted'>Aún no hay jugadores.</p>";
+  $("#me-pts").textContent = pts[me.slug] || 0;
+}
+
+const label = { pending: "⏳ Pendiente", approved: "✅ ¡Punto!", rejected: "❌ Rechazada" };
+function renderMine() {
+  const mine = claims.filter((c) => c.player === me.slug).sort((a, b) => ts(b) - ts(a));
+  $("#mine").innerHTML = mine.map((c) => `
+    <div class="mine"><div class="im" data-img="${c.id}"></div>
+      <div style="flex:1"><b>${esc(c.note || "Sin comentario")}</b><br><span class="badge ${c.status}">${label[c.status]}</span></div></div>`).join("")
+    || "<p class='muted'>Aún no has enviado nada.</p>";
+  // miniaturas solo de las aprobadas (el resto no es legible por reglas)
+  mine.filter((c) => c.status === "approved").forEach((c) => fillThumb(`#mine [data-img="${c.id}"]`, c.id));
+}
+
+async function fillThumb(sel, id) {
+  const data = await getImage(id).catch(() => null);
+  const el = document.querySelector(sel);
+  if (data && el) el.style.backgroundImage = `url(${data})`;
+}
+
+let catalogKey = "";
+function renderCatalog() {
+  const ok = claims.filter((c) => c.status === "approved").sort((a, b) => ts(b) - ts(a));
+  $("#grid-empty").hidden = ok.length > 0;
+  const key = ok.map((c) => c.id).join();
+  if (key === catalogKey) return; catalogKey = key;
+  $("#grid").innerHTML = ok.map((c) => `
+    <div class="ph" data-id="${c.id}"><div class="im" id="g-${c.id}"></div>
+      <div class="cap"><b>${esc(c.playerName)}</b>${esc(c.note || "")}</div></div>`).join("");
+  ok.forEach((c) => fillThumb(`#g-${c.id}`, c.id));
+}
+
+$("#grid").addEventListener("click", async (e) => {
+  const card = e.target.closest(".ph"); if (!card) return;
+  const data = await getImage(card.dataset.id); if (!data) return;
+  const lb = document.createElement("div"); lb.className = "lightbox";
+  lb.innerHTML = `<img src="${data}" alt=""><button class="ghost">Cerrar ✕</button>`;
+  lb.addEventListener("click", () => lb.remove()); document.body.appendChild(lb);
+});
+
+// ---------- pestañas ----------
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("active", x === b));
+  ["rank", "claim", "catalog"].forEach((t) => ($("#tab-" + t).hidden = t !== tab));
+}));
+
+// ---------- descarga ZIP (a partir de las 24:00) ----------
+function tickDl() {
+  const un = isUnlocked();
+  $("#dl-btn").disabled = !un || !claims.some((c) => c.status === "approved");
+  $("#dl-info").innerHTML = un
+    ? "¡Ya puedes descargar todas las fotos!"
+    : `La descarga se abre a las <b>24:00</b> del 24 de diciembre<br><span class="count">${countdownText()}</span>`;
+}
+setInterval(tickDl, 1000); tickDl();
+$("#dl-btn").addEventListener("click", (e) => {
+  const ok = claims.filter((c) => c.status === "approved").sort((a, b) => ts(a) - ts(b));
+  downloadZip(ok, e.currentTarget).catch(() => toast("No se pudo crear el ZIP"));
+});
+
+// ---------- reclamar punto + detección de 2 personas ----------
+let photo = null, faceReady = null;
+const check = (cls, txt) => { const c = $("#check"); c.hidden = false; c.className = "check " + cls; c.innerHTML = txt; };
+
+function ensureFaceApi() {
+  return (faceReady ||= (async () => {
+    if (!window.faceapi) await loadScript(FACE_LIB);
+    await faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODELS);
+  })().catch((e) => { faceReady = null; throw e; }));
+}
+
+$("#file").addEventListener("change", async (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  photo = null; $("#send").disabled = true;
+  check("wait", "🔎 Analizando la foto… (la primera vez tarda unos segundos)");
+  try {
+    const { canvas, dataUrl } = await compressImage(file);
+    $("#preview").src = dataUrl; $("#preview").hidden = false;
+    await ensureFaceApi();
+    const faces = await faceapi.detectAllFaces(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 512, scoreThreshold: 0.4 }));
+    if (faces.length >= 2) {
+      photo = dataUrl; $("#send").disabled = false;
+      check("ok", `✅ ¡Perfecto! He detectado ${faces.length} personas.`);
+    } else {
+      check("bad", `🙈 Solo he detectado ${faces.length} persona${faces.length === 1 ? "" : "s"}. Tienen que salir <b>2 o más</b> con la cara visible. Prueba otra foto.`);
+    }
+  } catch (err) {
+    console.error(err);
+    check("bad", "😕 No pude analizar la foto (¿sin conexión?). Inténtalo de nuevo.");
+  }
+});
+
+$("#send").addEventListener("click", async () => {
+  if (!photo) return;
+  const btn = $("#send"); btn.disabled = true; btn.textContent = "Enviando…";
+  try {
+    const id = doc(collection(db, "claims")).id;
+    const batch = writeBatch(db);
+    batch.set(doc(db, "claims", id), {
+      player: me.slug, playerName: me.name, note: $("#note").value.trim().slice(0, 120),
+      status: "pending", createdAt: serverTimestamp(),
+    });
+    batch.set(doc(db, "images", id), { data: photo });
+    await batch.commit();
+    toast("🎁 ¡Enviada! Espera a que la aprueben");
+    photo = null; $("#file").value = ""; $("#note").value = ""; $("#preview").hidden = true; $("#check").hidden = true;
+    document.querySelector('[data-tab="rank"]').click();
+  } catch (err) { console.error(err); toast("Error al enviar 😢 Inténtalo otra vez"); btn.disabled = false; }
+  btn.textContent = "🎁 Enviar para aprobación";
+});
+</script>
+</body>
+</html>
