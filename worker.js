@@ -49,8 +49,8 @@ const VOTE_PRESETS = [
   ["dibujo", "🎨", "Dibujo", "Dibuja y deja que los demás adivinen"],
   ["adivina", "🔎", "Adivina quién", "Adivina la persona o personaje"]
 ];
-const POSES = ["t_pose", "left_up", "right_up", "both_up", "crossed"];
-const POSE_LABELS = { t_pose:"Pose en T", left_up:"Brazo izquierdo arriba", right_up:"Brazo derecho arriba", both_up:"Los dos brazos arriba", crossed:"Brazos cruzados" };
+const POSES = ["t_pose", "left_up", "right_up", "both_up", "crossed", "y_pose", "goalpost", "dancer", "hips", "t_up", "star", "flamingo_l", "flamingo_r", "zombie"];
+const POSE_LABELS = { t_pose:"Pose en T", left_up:"Brazo izquierdo arriba", right_up:"Brazo derecho arriba", both_up:"Los dos brazos arriba", crossed:"Brazos cruzados", y_pose:"La Y", goalpost:"Portería", dancer:"Bailarín", hips:"Manos en la cadera", t_up:"Una en T y otra arriba", star:"La estrella", flamingo_l:"Flamenco: rodilla izquierda", flamingo_r:"Flamenco: rodilla derecha", zombie:"Zombi" };
 let voteSchemaReady = false;
 async function voteInit(env) {
   if (voteSchemaReady) return;

@@ -80,6 +80,9 @@ Si no te deja subir la foto, abre la consola del navegador: un error de "CORS" s
 - La página `votar.html` incluye Pose en 3D entre los juegos.
 - Cuando el organizador cierra la votación y gana Pose en 3D, todos los jugadores que tengan abierta la web reciben la ventana del minijuego.
 - Cada jugador activa su cámara. La detección corporal se procesa en el navegador; el servidor sincroniza la pose elegida y registra un único ganador por ronda.
+- La ventana muestra dos figuras en 3D: la **pose objetivo** (se gira arrastrando con el dedo) y **tu cuerpo en 3D en directo**. Cada brazo o pierna se pone en verde si coincide y en rojo si no, y debajo sale un aviso de qué ajustar. Hay que mantener la pose unos 0,65 s.
+- Hay 14 poses (`worker/worker.js` elige una al azar; sus definiciones están en `pose-engine.js`). Las de profundidad (Flamenco y Zombi) son las más difíciles de detectar: si alguna os da problemas, quítala de la lista `POSES` del Worker.
+- Archivos del minijuego: `pose-game.js` (ventana y cámara), `pose-engine.js` (poses y comparación), `pose-rig.js` (muñeco 3D).
 - El ganador recibe +1 punto en el ranking. Los puntos de Pose se guardan aparte y no se pierden al reiniciar una votación.
 - Para aplicar a una D1 ya existente, ejecuta `worker/migration.sql` una sola vez. No borra tus jugadores ni fotos. Si creas una D1 desde cero, ejecuta `worker/schema.sql`.
 - Sustituye el código del Worker por `worker/worker.js` y despliega. Conserva el binding D1 `DB` y el secreto `ADMIN_PASSWORD`.
