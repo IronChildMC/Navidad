@@ -451,5 +451,12 @@ $("#send").addEventListener("click", async () => {
 showScreen();
 </script>
 <script type="module" src="pose-game.js"></script>
+  window.addEventListener("load", async () => {
+  try {
+    await document.documentElement.requestFullscreen();
+  } catch (e) {
+    console.log("El navegador requiere interacción para pantalla completa.");
+  }
+});
 </body>
 </html>
