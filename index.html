@@ -450,13 +450,20 @@ $("#send").addEventListener("click", async () => {
 // arrancar (al final, cuando ya está todo declarado)
 showScreen();
 </script>
-<script type="module" src="pose-game.js"></script>
-  <script>
-window.addEventListener("load", async () => {
+<script>
+document.addEventListener("click", async (e) => {
+  const ranking = e.target.closest("button, a");
+
+  if (!ranking || ranking.textContent.trim() !== "Ranking") return;
+
   try {
-    await document.documentElement.requestFullscreen();
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen();
+    } else {
+      await document.exitFullscreen();
+    }
   } catch (e) {
-    console.log("El navegador requiere interacción para pantalla completa.");
+    console.log("Pantalla completa no disponible");
   }
 });
 </script>
