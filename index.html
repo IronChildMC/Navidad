@@ -250,7 +250,7 @@ function tickDl() {
   $("#dl-btn").disabled = !un || !claims.some((c) => c.status === "approved");
   $("#dl-info").innerHTML = un
     ? "¡Ya puedes descargar todas las fotos!"
-    : `La descarga se abre a las <b>2:30</b> del 25 de diciembre<br><span class="count">${countdownText()}</span>`;
+    : `La descarga se abre a las <b>4:00</b> del 25 de diciembre<br><span class="count">${countdownText()}</span>`;
 }
 setInterval(tickDl, 1000); tickDl();
 $("#dl-btn").addEventListener("click", (e) => {
