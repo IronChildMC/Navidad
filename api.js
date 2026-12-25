@@ -6,7 +6,7 @@ export const API_URL = "https://navidad-api.jacogalcraft.workers.dev";
 
 // Momento en que se habilita la descarga del ZIP para todos.
 // 24 de diciembre a las 24:00 = 25 de diciembre 00:00 (hora de España).
-export const UNLOCK_AT = new Date("2026-12-25T02:30:00+01:00");
+export const UNLOCK_AT = new Date("2026-12-25T04:00:00+01:00");
 // ============================================================
 
 export const configured = !API_URL.includes("PEGA_AQUI");
